@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phishing Radar — Haskell URL Threat Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+:root {
+  --bg:     #0d1117;
+  --bg2:    #161b22;
+  --bg3:    #1c2330;
+  --border: #21262d;
+  --border2:#30363d;
+  --accent: #2dd4bf;
+  --accent2:#818cf8;
+  --safe:   #22c55e;
+  --low:    #a3e635;
+  --med:    #facc15;
+  --high:   #f97316;
+  --crit:   #ef4444;
+  --text:   #e6edf3;
+  --dim:    #7d8590;
+  --dim2:   #484f58;
+}
+
+html, body { height:100%; background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; font-size:13px; overflow:hidden; }
+
+/* TOPBAR */
+.topbar {
+  display:flex; align-items:center; padding:10px 20px;
+  background:var(--bg2); border-bottom:1px solid var(--border);
+  gap:14px; height:56px;
+}
+.logo-icon {
+  width:34px; height:34px; border-radius:50%;
+  background:radial-gradient(circle at 40% 40%,#2dd4bf44,#818cf822);
+  border:2px solid var(--accent); display:flex; align-items:center;
+  justify-content:center; font-size:16px;
+  box-shadow:0 0 12px rgba(45,212,191,0.3);
+  animation:pulse-logo 3s infinite;
+}
+@keyframes pulse-logo {
+  0%,100%{box-shadow:0 0 8px rgba(45,212,191,0.3)}
+  50%{box-shadow:0 0 22px rgba(45,212,191,0.6)}
+}
+.logo-name { font-family:'Rajdhani',sans-serif; font-size:18px; font-weight:700; color:var(--accent); letter-spacing:1px; }
+.logo-badge {
+  background:rgba(45,212,191,0.1); border:1px solid rgba(45,212,191,0.3);
+  color:var(--accent); font-family:'Share Tech Mono',monospace;
+  font-size:10px; padding:3px 9px; border-radius:20px; letter-spacing:1px;
+}
+.logo-sub { color:var(--dim); font-size:12px; margin-left:4px; }
+.topbar-right { margin-left:auto; display:flex; align-items:center; gap:8px; }
+.engine-badge {
+  display:flex; align-items:center; gap:7px;
+  background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.25);
+  padding:6px 14px; border-radius:20px;
+  font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--safe);
+}
+.engine-dot { width:7px; height:7px; border-radius:50%; background:var(--safe); animation:blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* MAIN LAYOUT */
+.main { display:grid; grid-template-columns:1fr 340px; height:calc(100vh - 56px); overflow:hidden; }
+
+/* LEFT */
+.left { display:flex; flex-direction:column; padding:16px; gap:12px; overflow-y:auto; border-right:1px solid var(--border); }
+
+/* INPUT */
+.input-section { background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+.input-label-row { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.input-label { font-size:11px; font-weight:600; color:var(--dim); letter-spacing:1.5px; text-transform:uppercase; }
+.input-tag {
+  background:rgba(129,140,248,0.1); border:1px solid rgba(129,140,248,0.3);
+  color:var(--accent2); font-family:'Share Tech Mono',monospace;
+  font-size:9px; padding:2px 8px; border-radius:20px; letter-spacing:1px;
+}
+.input-row { display:flex; border:1px solid var(--border2); border-radius:6px; overflow:hidden; background:var(--bg3); }
+.url-input {
+  flex:1; background:transparent; border:none; color:var(--text);
+  font-family:'Share Tech Mono',monospace; font-size:13px; padding:11px 16px; outline:none;
+}
+.url-input::placeholder { color:var(--dim2); }
+.scan-btn {
+  background:var(--accent); color:#0d1117; border:none; padding:11px 22px;
+  font-family:'Rajdhani',sans-serif; font-size:14px; font-weight:700;
+  letter-spacing:2px; cursor:pointer; display:flex; align-items:center;
+  gap:8px; transition:all 0.2s; text-transform:uppercase;
+}
+.scan-btn:hover { background:#5eead4; box-shadow:0 0 20px rgba(45,212,191,0.4); }
+.scan-btn:active { transform:scale(0.98); }
+.scan-btn.loading { opacity:0.7; pointer-events:none; }
+
+/* TIER ROW */
+.tiers-row { display:flex; align-items:center; justify-content:space-between; margin-top:10px; }
+.tiers-left { display:flex; align-items:center; gap:6px; }
+.tier-label { font-size:11px; color:var(--dim); margin-right:4px; }
+.tier-badge { padding:3px 10px; border-radius:20px; font-size:10px; font-family:'Share Tech Mono',monospace; border:1px solid; font-weight:600; }
+.tier-badge.safe  { color:var(--safe); border-color:rgba(34,197,94,0.35);  background:rgba(34,197,94,0.07); }
+.tier-badge.low   { color:var(--low);  border-color:rgba(163,230,53,0.35); background:rgba(163,230,53,0.07); }
+.tier-badge.med   { color:var(--med);  border-color:rgba(250,204,21,0.35); background:rgba(250,204,21,0.07); }
+.tier-badge.high  { color:var(--high); border-color:rgba(249,115,22,0.35); background:rgba(249,115,22,0.07); }
+.tier-badge.crit  { color:var(--crit); border-color:rgba(239,68,68,0.35);  background:rgba(239,68,68,0.07); }
+.tiers-right { display:flex; align-items:center; gap:8px; }
+.engine-tag {
+  display:flex; align-items:center; gap:5px;
+  font-family:'Share Tech Mono',monospace; font-size:10px;
+  padding:3px 10px; border-radius:20px; border:1px solid;
+}
+.engine-tag.hs  { color:var(--accent);  border-color:rgba(45,212,191,0.3);  background:rgba(45,212,191,0.06); }
+.engine-tag.js  { color:var(--accent2); border-color:rgba(129,140,248,0.3); background:rgba(129,140,248,0.06); }
+.dot-on  { width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block; }
+.dot-off { width:6px;height:6px;border-radius:50%;background:var(--dim2);display:inline-block; }
+.dot-js  { width:6px;height:6px;border-radius:50%;background:var(--accent2);display:inline-block; }
+
+/* RESULT CARD */
+.result-card { background:var(--bg2); border:1px solid var(--border); border-radius:8px; padding:16px 18px; }
+.result-top { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:14px; }
+.verdict-left { display:flex; align-items:center; gap:12px; }
+.verdict-dot {
+  width:20px; height:20px; border-radius:50%;
+  background:var(--safe); box-shadow:0 0 10px var(--safe);
+  flex-shrink:0; transition:all 0.4s;
+}
+.verdict-dot.crit  { background:var(--crit); box-shadow:0 0 12px var(--crit); animation:dpulse 1.5s infinite; }
+.verdict-dot.high  { background:var(--high); box-shadow:0 0 12px var(--high); }
+.verdict-dot.med   { background:var(--med);  box-shadow:0 0 10px var(--med); }
+.verdict-dot.low   { background:var(--low);  box-shadow:0 0 8px var(--low); }
+.verdict-dot.safe  { background:var(--safe); box-shadow:0 0 10px var(--safe); }
+@keyframes dpulse { 0%,100%{box-shadow:0 0 10px var(--crit)} 50%{box-shadow:0 0 28px var(--crit),0 0 50px rgba(239,68,68,0.3)} }
+.verdict-title { font-family:'Rajdhani',sans-serif; font-size:22px; font-weight:700; letter-spacing:1px; line-height:1; }
+.verdict-sub { font-size:12px; color:var(--dim); margin-top:3px; }
+.score-block { text-align:right; }
+.score-label-top { font-size:11px; color:var(--dim); font-weight:500; letter-spacing:1px; text-transform:uppercase; }
+.score-num { font-family:'Share Tech Mono',monospace; font-size:30px; font-weight:700; line-height:1.1; color:var(--safe); transition:color 0.4s; }
+.score-denom { font-family:'Share Tech Mono',monospace; font-size:14px; color:var(--dim); }
+
+/* STATS */
+.stats-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-bottom:14px; }
+.stat-box { background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:10px 14px; }
+.stat-box-label { font-size:10px; color:var(--dim); letter-spacing:1.5px; text-transform:uppercase; font-weight:600; margin-bottom:6px; }
+.stat-box-value { font-family:'Share Tech Mono',monospace; font-size:13px; color:var(--text); word-break:break-all; }
+
+/* SPECTRUM */
+.spectrum-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.spectrum-label { font-size:11px; color:var(--dim); font-weight:500; }
+.spectrum-val { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--dim); }
+.spectrum-bar {
+  position:relative; height:8px; border-radius:4px;
+  background:linear-gradient(90deg,var(--safe) 0%,var(--low) 15%,var(--med) 35%,var(--high) 65%,var(--crit) 100%);
+  margin-bottom:14px;
+}
+.spectrum-marker {
+  position:absolute; top:50%; transform:translate(-50%,-50%);
+  width:14px; height:14px; border-radius:50%; background:#fff;
+  border:2px solid var(--bg2); box-shadow:0 0 8px rgba(0,0,0,0.5);
+  transition:left 0.6s cubic-bezier(.34,1.56,.64,1);
+}
+
+/* FLAGS */
+.flags-section { background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:12px 14px; margin-bottom:12px; }
+.flags-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.flags-title { font-size:11px; color:var(--dim); font-weight:600; letter-spacing:1px; text-transform:uppercase; }
+.flags-count { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--dim); }
+.flag-row {
+  display:flex; align-items:center; gap:10px; padding:5px 8px;
+  border-radius:4px; background:rgba(255,255,255,0.02);
+  border:1px solid transparent; transition:border-color 0.2s; margin-bottom:3px;
+}
+.flag-row:hover { border-color:var(--border2); }
+.flag-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.flag-name { flex:1; font-size:12px; color:var(--text); }
+.flag-detail { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim); }
+.flag-score { font-family:'Share Tech Mono',monospace; font-size:11px; min-width:32px; text-align:right; }
+.no-flags { font-size:12px; color:var(--dim); font-style:italic; }
+
+/* REC */
+.rec-box { background:rgba(45,212,191,0.04); border:1px solid rgba(45,212,191,0.15); border-radius:6px; padding:12px 14px; }
+.rec-label { font-size:10px; color:var(--accent); font-weight:600; letter-spacing:2px; text-transform:uppercase; margin-bottom:6px; }
+.rec-text { font-size:13px; color:var(--text); line-height:1.6; }
+.rec-text strong { color:#fff; }
+.score-map { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim2); margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+
+/* SOURCE BADGE */
+.source-badge {
+  display:inline-flex; align-items:center; gap:5px;
+  font-family:'Share Tech Mono',monospace; font-size:9px;
+  padding:2px 8px; border-radius:20px; margin-left:8px;
+}
+.source-badge.haskell { background:rgba(45,212,191,0.1); border:1px solid rgba(45,212,191,0.3); color:var(--accent); }
+.source-badge.js      { background:rgba(129,140,248,0.1); border:1px solid rgba(129,140,248,0.3); color:var(--accent2); }
+
+/* RIGHT */
+.right { display:flex; flex-direction:column; overflow-y:auto; }
+.right-section { border-bottom:1px solid var(--border); padding:14px 16px; flex-shrink:0; }
+.right-section:last-child { border-bottom:none; }
+.right-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.right-title-text { font-size:12px; font-weight:600; color:var(--text); }
+.right-title-count { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--dim); }
+.history-empty { font-size:12px; color:var(--dim); line-height:1.5; }
+.history-item {
+  display:flex; align-items:center; gap:10px; padding:8px 10px;
+  border-radius:5px; cursor:pointer; border:1px solid transparent;
+  transition:all 0.2s; margin-bottom:4px;
+}
+.history-item:hover { background:var(--bg3); border-color:var(--border); }
+.history-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.history-host { flex:1; font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.history-score { font-family:'Share Tech Mono',monospace; font-size:11px; font-weight:700; }
+.history-src { font-family:'Share Tech Mono',monospace; font-size:9px; color:var(--dim2); margin-left:2px; }
+
+/* ENGINES */
+.engines-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.api-status { display:flex; align-items:center; gap:5px; font-family:'Share Tech Mono',monospace; font-size:10px; }
+.api-dot-on  { width:6px;height:6px;border-radius:50%;background:var(--safe);box-shadow:0 0 5px var(--safe); }
+.api-dot-off { width:6px;height:6px;border-radius:50%;background:var(--crit);box-shadow:0 0 5px var(--crit); }
+.engines-tags { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.eng-tag { padding:4px 12px; border-radius:20px; border:1px solid var(--border2); font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--text); background:var(--bg3); }
+.eng-tag.active { border-color:rgba(45,212,191,0.4); color:var(--accent); background:rgba(45,212,191,0.06); }
+.engines-desc { font-size:11px; color:var(--dim); line-height:1.6; }
+.engines-desc code { font-family:'Share Tech Mono',monospace; color:var(--accent); background:rgba(45,212,191,0.08); padding:1px 4px; border-radius:3px; }
+.engines-footer { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim2); margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
+
+/* SPINNER */
+.spinner { width:12px;height:12px;border:2px solid rgba(0,0,0,0.3);border-top-color:#000;border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:4px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo-icon">🛡️</div>
+  <div class="logo-name">PHISHING RADAR</div>
+  <div class="logo-badge">URL THREAT SCANNER</div>
+  <div class="logo-sub">Haskell backend engine + JS fallback. No cloud calls.</div>
+  <div class="topbar-right">
+    <div class="engine-badge">
+      <div class="engine-dot"></div>
+      ENGINE ONLINE
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="left">
+
+    <!-- Input -->
+    <div class="input-section">
+      <div class="input-label-row">
+        <span class="input-label">Target URL</span>
+        <span class="input-tag">HASKELL PHISHING ANALYZER</span>
+      </div>
+      <div class="input-row">
+        <input class="url-input" id="urlInput" type="text"
+          placeholder="https://secure.example.com/login?redirect=https%3A%2F%2F..."
+          spellcheck="false" autocomplete="off">
+        <button class="scan-btn" id="scanBtn" onclick="doScan()">
+          <span>▶</span> SCAN
+        </button>
+      </div>
+      <div class="tiers-row">
+        <div class="tiers-left">
+          <span class="tier-label">Risk tiers:</span>
+          <span class="tier-badge safe">SAFE</span>
+          <span class="tier-badge low">LOW</span>
+          <span class="tier-badge med">MED</span>
+          <span class="tier-badge high">HIGH</span>
+          <span class="tier-badge crit">CRIT</span>
+        </div>
+        <div class="tiers-right">
+          <span class="engine-tag hs" id="hsTag"><span class="dot-off" id="hsDot"></span> <span id="hsLabel">Haskell API</span></span>
+          <span class="engine-tag js"><span class="dot-js"></span> JS Fallback</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div class="result-card">
+      <div class="result-top">
+        <div class="verdict-left">
+          <div class="verdict-dot safe" id="verdictDot"></div>
+          <div>
+            <div style="display:flex;align-items:center">
+              <div class="verdict-title" id="verdictTitle">SAFE</div>
+              <span class="source-badge js" id="sourceBadge" style="display:none"></span>
+            </div>
+            <div class="verdict-sub" id="verdictSub">Waiting for first scan. Paste a URL and hit Scan.</div>
+          </div>
+        </div>
+        <div class="score-block">
+          <div class="score-label-top">Risk score</div>
+          <div><span class="score-num" id="scoreNum">0</span><span class="score-denom"> / 100</span></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-box-label">Domain</div><div class="stat-box-value" id="statDomain">—</div></div>
+        <div class="stat-box"><div class="stat-box-label">Triggered Flags</div><div class="stat-box-value" id="statFlags">0</div></div>
+        <div class="stat-box"><div class="stat-box-label">Transport</div><div class="stat-box-value" id="statTransport">—</div></div>
+      </div>
+
+      <div class="spectrum-row">
+        <span class="spectrum-label">Threat spectrum</span>
+        <span class="spectrum-val" id="spectrumVal">SAFE • 0</span>
+      </div>
+      <div class="spectrum-bar"><div class="spectrum-marker" id="spectrumMarker" style="left:0%"></div></div>
+
+      <div class="flags-section">
+        <div class="flags-header">
+          <span class="flags-title">Detected flags</span>
+          <span class="flags-count" id="flagsCount">0 active</span>
+        </div>
+        <div id="flagsList">
+          <div class="no-flags">No phishing indicators yet. Short, HTTPS URLs from known domains typically score as SAFE.</div>
+        </div>
+      </div>
+
+      <div class="rec-box">
+        <div class="rec-label">Recommendation</div>
+        <div class="rec-text" id="recText">
+          Always treat links with suspicion — especially those received via unsolicited email, DMs, or QR codes.
+          This tool uses static heuristics and does not guarantee safety.
+        </div>
+      </div>
+      <div class="score-map">Risk score mapping: 0 = SAFE, 1–15 = LOW, 16–35 = MED, 36–65 = HIGH, 66+ = CRIT</div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right">
+    <div class="right-section" style="flex:1">
+      <div class="right-title">
+        <span class="right-title-text">Scan history</span>
+        <span class="right-title-count" id="historyCount">0 entries</span>
+      </div>
+      <div id="historyList">
+        <div class="history-empty">Last 8 scans will appear here. Click any entry to re-run analysis.</div>
+      </div>
+    </div>
+
+    <div class="right-section">
+      <div class="engines-header">
+        <span class="right-title-text">Engines</span>
+        <div class="api-status" id="apiStatusEl">
+          <div class="api-dot-off" id="apiDot"></div>
+          <span id="apiStatusText" style="color:var(--dim);font-size:10px;">CHECKING...</span>
+        </div>
+      </div>
+      <div class="engines-tags">
+        <span class="eng-tag active">Haskell / PhishServer</span>
+        <span class="eng-tag">JS Fallback</span>
+      </div>
+      <div class="engines-desc" id="enginesDesc">
+        Tries the Haskell backend at <code>http://localhost:5050</code> first.
+        If offline, falls back to the built-in JS engine — same 12 rules, same scoring.
+      </div>
+      <div class="engines-footer">
+        Haskell / JS mirror the same static rules. No cloud calls.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════
+const HASKELL_API = 'http://localhost:5050';
+let haskellOnline = false;
+
+// ═══════════════════════════════════════
+//  JS FALLBACK ENGINE (same 12 rules)
+// ═══════════════════════════════════════
+const SUSPICIOUS_TLDS  = ['tk','ml','ga','cf','gq','pw','click','xyz','top','online','site','club','loan','win','free','tf'];
+const BRANDS           = ['paypal','google','amazon','microsoft','apple','facebook','instagram','netflix','chase','wellsfargo','ebay','dropbox'];
+const PHISH_KEYWORDS   = ['login','verify','secure','account','update','confirm','password','signin','wallet','suspended','validate','billing'];
+const SHORTENERS       = ['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','adf.ly'];
+const TYPOSQUATS       = [
+  {p:'g00gle',b:'Google'},{p:'g0ogle',b:'Google'},{p:'go0gle',b:'Google'},
+  {p:'paypa1',b:'PayPal'},{p:'amaz0n',b:'Amazon'},{p:'micr0soft',b:'Microsoft'},
+  {p:'app1e',b:'Apple'},{p:'appl3',b:'Apple'},{p:'netf1ix',b:'Netflix'},{p:'netfl1x',b:'Netflix'}
+];
+
+function entropy(s){
+  if(!s)return 0;
+  const f={};for(const c of s)f[c]=(f[c]||0)+1;
+  const n=s.length;
+  return -Object.values(f).reduce((a,v)=>{const p=v/n;return a+p*Math.log2(p)},0);
+}
+
+function jsAnalyze(raw){
+  let url; try{ url=new URL(raw.startsWith('http')?raw:'https://'+raw); }catch{return null;}
+  const host=url.hostname.toLowerCase(), path=url.pathname.toLowerCase();
+  const tld=host.split('.').pop(), parts=host.split('.');
+  const domain=parts.slice(-2).join('.');
+  const subs=Math.max(0,parts.length-2);
+  const ent=parseFloat(entropy(domain.split('.')[0]).toFixed(2));
+  const scheme=url.protocol.replace(':','');
+
+  let score=0; const flags=[];
+  const add=(name,detail,sev,pts)=>{score+=pts;flags.push({name,detail,sev,pts});};
+
+  if(scheme!=='https') add('No HTTPS',scheme,'HIGH',15);
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) add('IP-based hostname',host,'CRIT',30);
+  if(SUSPICIOUS_TLDS.includes(tld)) add('Suspicious TLD','.'+tld,'HIGH',20);
+  const len=raw.length;
+  if(len>120) add('Very long URL',len+' chars','MED',15);
+  else if(len>75) add('Long URL',len+' chars','LOW',8);
+  if(subs>2) add('Excessive subdomains',subs+' levels','MED',10*(subs-2));
+  const brandSub=BRANDS.find(b=>parts.slice(0,-2).some(p=>p.includes(b)));
+  if(brandSub) add('Brand in subdomain',brandSub,'CRIT',25);
+  const typo=TYPOSQUATS.find(t=>host.includes(t.p));
+  if(typo) add('Typosquatting','Spoofs '+typo.b,'CRIT',25);
+  const kw=PHISH_KEYWORDS.find(k=>(path+url.search).includes(k));
+  if(kw) add('Phishing keyword','"'+kw+'"','MED',12);
+  if(ent>3.8) add('High domain entropy',ent+' bits','MED',10);
+  if(SHORTENERS.some(s=>host===s||host.endsWith('.'+s))) add('URL shortener',host,'MED',15);
+  if(raw.includes('@')) add('@ symbol in URL','Credential injection','CRIT',20);
+  if(path.includes('//')) add('Double-slash redirect',path.substring(0,30),'LOW',8);
+
+  score=Math.min(score,100);
+  const tierMap=s=>s===0?'SAFE':s<=15?'LOW':s<=35?'MED':s<=65?'HIGH':'CRIT';
+  return {url:raw,host,domain,tld,scheme,score,flags,entropy:ent,tier:tierMap(score)};
+}
+
+// ═══════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════
+const TIER_COLOR={SAFE:'var(--safe)',LOW:'var(--low)',MED:'var(--med)',HIGH:'var(--high)',CRIT:'var(--crit)'};
+const TIER_CLS  ={SAFE:'safe',LOW:'low',MED:'med',HIGH:'high',CRIT:'crit'};
+const SUBS={
+  SAFE:'No significant threats detected. Exercise standard caution.',
+  LOW:'Minor indicators found. Verify before clicking.',
+  MED:'Moderate risk. Suspicious characteristics present.',
+  HIGH:'High risk. Multiple phishing indicators detected.',
+  CRIT:'CRITICAL — Strong phishing signal. Do not proceed.'
+};
+const RECS={
+  SAFE:'<strong>Likely safe.</strong> Always treat links with suspicion — especially those received via unsolicited email, DMs, or QR codes.',
+  LOW:'<strong>Exercise caution.</strong> Minor signals detected. Verify the domain owner and ensure you intended to visit this URL.',
+  MED:'<strong>Suspicious URL.</strong> Multiple risk factors found. Do not submit credentials. Navigate directly to the service instead.',
+  HIGH:'<strong>High risk — avoid this URL.</strong> Strong phishing indicators detected. Do not click, enter data, or download anything.',
+  CRIT:'<strong>⚠ CRITICAL — Do not proceed.</strong> This URL matches known phishing patterns. Report it to your security team immediately.'
+};
+const SEV_COLOR={CRIT:'var(--crit)',HIGH:'var(--high)',MED:'var(--med)',LOW:'var(--low)',PASS:'var(--safe)'};
+
+const history=[];
+
+function renderResult(res, source){
+  const tier=res.tier, color=TIER_COLOR[tier], cls=TIER_CLS[tier];
+
+  document.getElementById('verdictDot').className='verdict-dot '+cls;
+  const titleEl=document.getElementById('verdictTitle');
+  titleEl.textContent=tier; titleEl.style.color=color;
+
+  const badge=document.getElementById('sourceBadge');
+  badge.style.display='inline-flex';
+  badge.className='source-badge '+(source==='haskell'?'haskell':'js');
+  badge.textContent=source==='haskell'?'λ Haskell':'⬡ JS';
+
+  document.getElementById('verdictSub').textContent=SUBS[tier];
+  const sn=document.getElementById('scoreNum'); sn.textContent=res.score; sn.style.color=color;
+  document.getElementById('statDomain').textContent=res.host||'—';
+  document.getElementById('statFlags').textContent=res.flags.length;
+  document.getElementById('statTransport').textContent=(res.scheme||'?').toUpperCase();
+  document.getElementById('spectrumVal').textContent=tier+' • '+res.score;
+  setTimeout(()=>document.getElementById('spectrumMarker').style.left=res.score+'%',50);
+
+  document.getElementById('flagsCount').textContent=res.flags.length+' active';
+  const fl=document.getElementById('flagsList');
+  if(!res.flags.length){
+    fl.innerHTML='<div class="no-flags">No phishing indicators found. This URL appears clean.</div>';
+  } else {
+    fl.innerHTML=res.flags.map(f=>{
+      const sc=f.sev||f.flagSev||'MED';
+      const c=SEV_COLOR[sc]||'var(--dim)';
+      return `<div class="flag-row">
+        <div class="flag-dot" style="background:${c};box-shadow:0 0 5px ${c}"></div>
+        <div class="flag-name">${f.name||f.flagName}</div>
+        <div class="flag-detail">${f.detail||f.flagDetail}</div>
+        <div class="flag-score" style="color:${c}">+${f.pts||f.flagPts}</div>
+      </div>`;
+    }).join('');
+  }
+  document.getElementById('recText').innerHTML=RECS[tier];
+
+  // history
+  history.unshift({rawUrl:res.url||res.raw,host:res.host,score:res.score,tier,source});
+  if(history.length>8) history.pop();
+  renderHistory();
+}
+
+function renderHistory(){
+  document.getElementById('historyCount').textContent=history.length+' entries';
+  const el=document.getElementById('historyList');
+  if(!history.length){ el.innerHTML='<div class="history-empty">Last 8 scans will appear here. Click any entry to re-run analysis.</div>'; return; }
+  el.innerHTML=history.map((h,i)=>{
+    const c=TIER_COLOR[h.tier];
+    return `<div class="history-item" onclick="rerun(${i})">
+      <div class="history-dot" style="background:${c};box-shadow:0 0 6px ${c}"></div>
+      <div class="history-host">${h.host}</div>
+      <div class="history-score" style="color:${c}">${h.score}</div>
+      <div class="history-src">${h.source==='haskell'?'λ':'⬡'}</div>
+    </div>`;
+  }).join('');
+}
+
+function rerun(i){ document.getElementById('urlInput').value=history[i].rawUrl; doScan(); }
+
+// ═══════════════════════════════════════
+//  HASKELL API CHECK
+// ═══════════════════════════════════════
+async function checkHaskellAPI(){
+  try{
+    const r=await fetch(HASKELL_API+'/health',{signal:AbortSignal.timeout(1500)});
+    if(r.ok){ haskellOnline=true; updateAPIStatus(true); }
+    else { haskellOnline=false; updateAPIStatus(false); }
+  } catch { haskellOnline=false; updateAPIStatus(false); }
+}
+
+function updateAPIStatus(online){
+  const dot=document.getElementById('apiDot');
+  const txt=document.getElementById('apiStatusText');
+  const hsTag=document.getElementById('hsTag');
+  const hsDot=document.getElementById('hsDot');
+  const desc=document.getElementById('enginesDesc');
+
+  if(online){
+    dot.className='api-dot-on'; txt.textContent='HASKELL ONLINE'; txt.style.color='var(--safe)';
+    hsTag.style.borderColor='rgba(45,212,191,0.5)';
+    hsDot.className='dot-on';
+    document.getElementById('hsLabel').textContent='Haskell API ✓';
+    desc.innerHTML='<strong style="color:var(--accent)">Haskell backend is live</strong> at <code>'+HASKELL_API+'</code>. Results are computed by the real Haskell engine.';
+  } else {
+    dot.className='api-dot-off'; txt.textContent='HASKELL OFFLINE'; txt.style.color='var(--crit)';
+    hsTag.style.opacity='0.5';
+    desc.innerHTML='Haskell backend offline. Using built-in JS fallback — same 12 rules, same scoring. <br><br>Start server: <code>ghc PhishServer.hs -o phishserver && .\\phishserver.exe</code>';
+  }
+}
+
+// ═══════════════════════════════════════
+//  MAIN SCAN
+// ═══════════════════════════════════════
+async function doScan(){
+  const raw=document.getElementById('urlInput').value.trim();
+  if(!raw) return;
+
+  const btn=document.getElementById('scanBtn');
+  btn.innerHTML='<span class="spinner"></span> SCANNING';
+  btn.classList.add('loading');
+
+  // Try Haskell first
+  if(haskellOnline){
+    try{
+      const r=await fetch(`${HASKELL_API}/scan?url=${encodeURIComponent(raw)}`,{signal:AbortSignal.timeout(3000)});
+      const data=await r.json();
+      btn.innerHTML='<span>▶</span> SCAN'; btn.classList.remove('loading');
+      if(data.error){ fallback(raw,btn); return; }
+      renderResult(data,'haskell');
+      return;
+    } catch { haskellOnline=false; updateAPIStatus(false); }
+  }
+  fallback(raw,btn);
+}
+
+function fallback(raw,btn){
+  setTimeout(()=>{
+    btn.innerHTML='<span>▶</span> SCAN'; btn.classList.remove('loading');
+    const res=jsAnalyze(raw);
+    if(!res){ alert('Could not parse URL.'); return; }
+    renderResult(res,'js');
+  },400);
+}
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+document.getElementById('urlInput').addEventListener('keydown',e=>{ if(e.key==='Enter') doScan(); });
+checkHaskellAPI();
+setInterval(checkHaskellAPI, 5000); // re-check every 5s
+</script>
+</body>
+</html>
